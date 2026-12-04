@@ -1,0 +1,11 @@
+menu "Ura Radio"
+    config URA_DISPLAY_FLIP
+        bool "Zasuči zaslon za 180 stopinj"
+        default n
+    config URA_TOUCH_MIRROR_X
+        bool "Prezrcali dotik levo-desno"
+        default n
+    config URA_TOUCH_MIRROR_Y
+        bool "Prezrcali dotik gor-dol"
+        default n
+endmenu

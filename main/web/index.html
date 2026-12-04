@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ura Radio</title>
+<style>
+:root{--bg:#f4f5f8;--card:#fff;--fg:#171c26;--muted:#667085;--line:#e3e6ec;--accent:#b96f00;--soft:#fff3df;--red:#c9353a}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0e14;--card:#171c26;--fg:#eef1f6;--muted:#8a93a6;--line:#2a3140;--accent:#f2a93b;--soft:#33281a;--red:#e5484d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+header,main,nav{max-width:760px;margin:0 auto;padding:0 14px}
+header{display:flex;justify-content:space-between;align-items:baseline;padding-top:14px}
+h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 10px}
+nav{display:flex;gap:6px;overflow-x:auto;padding-top:10px;padding-bottom:10px}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 11px}
+button{cursor:pointer;white-space:nowrap}
+button.primary,nav button.on{background:var(--accent);border-color:var(--accent);color:var(--card);font-weight:600}
+button.danger{color:var(--red)}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.item{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:9px 0}
+.item>div:first-child{min-width:0;overflow-wrap:anywhere}
+.muted{color:var(--muted);font-size:13px}
+.big{font-size:24px;font-weight:600}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);flex:1 1 150px}
+label input,label select,label textarea{color:var(--fg);font-size:15px;width:100%}
+.check{flex-direction:row;align-items:center;flex:0 0 auto;color:var(--fg)}.check input{width:auto}
+form{display:flex;flex-direction:column;gap:10px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal b{text-align:center;font-size:12px;color:var(--muted)}
+.cal button{padding:6px 0;min-height:44px;background:transparent}
+.cal button.has{background:var(--soft)}
+.cal button.today{border-color:var(--accent);border-width:2px}
+.cal button.sel{background:var(--accent);color:var(--card)}
+#alert{display:none;border-color:var(--accent);background:var(--soft)}
+#msg{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;max-width:90%}
+</style>
+</head>
+<body>
+<header><h1 id="devname">Ura Radio</h1><span id="clock" class="muted"></span></header>
+<nav id="nav"></nav>
+<main>
+<div class="card" id="alert"><div class="big" id="alertTitle"></div><p id="alertText"></p>
+  <div class="row"><button id="snooze">Dremež</button><button class="primary" id="dismiss">V redu</button></div></div>
+<div class="card" id="restart" style="display:none">Spremembe začnejo veljati po ponovnem zagonu. <button class="primary" data-cmd="restart">Zaženi znova</button></div>
+
+<section id="home" data-title="Domov">
+  <div class="card"><h2>Stanje</h2><div id="status" class="muted">nalagam ...</div></div>
+  <div class="card"><h2>Radio</h2><div class="big" id="station">-</div><div id="rtitle"></div><div class="muted" id="rstatus"></div>
+    <div class="row" style="margin-top:10px"><select id="stationSel"></select><button class="primary" id="play">Predvajaj</button><button data-cmd="radio.stop">Ustavi</button></div></div>
+  <div class="card"><h2>Spotify Connect</h2><div class="big" id="track">-</div><div id="artist" class="muted"></div>
+    <div class="row" style="margin-top:10px"><button data-cmd="spotify.prev">⏮ Prejšnja</button><button data-cmd="spotify.toggle">⏯ Predvajaj / pavza</button><button data-cmd="spotify.next">⏭ Naslednja</button></div></div>
+  <div class="card"><h2>Glasnost</h2><input type="range" id="volume" min="0" max="100" style="width:100%"></div>
+</section>
+
+<section id="calendar" data-title="Koledar">
+  <div class="card"><div class="row" style="justify-content:space-between"><button id="prevM" aria-label="Prejšnji mesec">‹</button><h2 id="month" style="margin:0"></h2><button id="nextM" aria-label="Naslednji mesec">›</button></div>
+    <div class="cal" id="cal" style="margin-top:10px"></div></div>
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 id="dayTitle" style="margin:0"></h2><button class="primary" id="newEvent">+ Dogodek</button></div><div id="dayList"></div></div>
+  <div class="card" id="eventCard" style="display:none"><h2>Dogodek</h2>
+    <form id="eventForm">
+      <div class="row"><label>Naslov<input name="title" required maxlength="80"></label></div>
+      <div class="row"><label>Datum<input type="date" name="date" required></label><label>Ura<input type="time" name="time" required></label><label class="check"><input type="checkbox" name="allDay">Cel dan</label></div>
+      <div class="row"><label>Ponavljanje<select name="repeat"><option value="none">brez</option><option value="daily">vsak dan</option><option value="weekly">vsak teden</option><option value="monthly">vsak mesec</option><option value="yearly">vsako leto</option></select></label><label>Ponavljaj do (neobvezno)<input type="date" name="until"></label></div>
+      <div><div class="muted">Opomniki (največ 5)</div><div class="row" id="reminders"></div></div>
+      <div class="row"><label>Zvok obvestila<select name="sound"><option value="chime">zvonček</option><option value="beep">piski</option><option value="none">brez zvoka</option></select></label><label class="check"><input type="checkbox" name="persistent">Ponavljaj zvok do potrditve</label></div>
+      <label>Opomba<textarea name="note" maxlength="200" rows="2"></textarea></label>
+      <div class="row"><button class="primary">Shrani</button><button type="button" id="cancelEvent">Prekliči</button><button type="button" class="danger" id="delEvent">Izbriši</button></div>
+    </form></div>
+</section>
+
+<section id="alarms" data-title="Budilke">
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Budilke</h2><button class="primary" id="newAlarm">+ Budilka</button></div><div id="alarmList"></div></div>
+  <div class="card" id="alarmCard" style="display:none"><h2>Budilka</h2>
+    <form id="alarmForm">
+      <div class="row"><label>Ura<input type="time" name="time" required></label><label>Oznaka<input name="label" maxlength="60"></label></div>
+      <div><div class="muted">Dnevi (nič izbranega = enkrat)</div><div class="row" id="days"></div></div>
+      <div class="row"><label>Zvok<select name="sound"><option value="beep">piski</option><option value="radio">internetni radio</option></select></label><label>Postaja<select name="station"></select></label></div>
+      <div class="row"><label>Glasnost (%)<input type="number" name="volume" min="5" max="100"></label><label>Dremež (min)<input type="number" name="snoozeMin" min="1" max="60"></label><label>Postopno glasneje (s)<input type="number" name="rampSec" min="0" max="300"></label></div>
+      <div class="muted">Če radio ne zaigra v 12 sekundah, budilka preklopi na piske.</div>
+      <div class="row"><button class="primary">Shrani</button><button type="button" id="cancelAlarm">Prekliči</button><button type="button" class="danger" id="delAlarm">Izbriši</button></div>
+    </form></div>
+</section>
+
+<section id="radio" data-title="Radio">
+  <div class="card"><h2>Postaje</h2><div id="stationList"></div></div>
+  <div class="card"><h2 id="stationFormTitle">Dodaj postajo</h2>
+    <form id="stationForm"><div class="row"><label>Ime<input name="name" required maxlength="48"></label><label style="flex-basis:300px">Naslov toka (MP3, AAC, .m3u, .pls)<input name="url" type="url" required maxlength="300" placeholder="http://..."></label></div>
+      <div class="row"><button class="primary">Shrani postajo</button><button type="button" id="cancelStation">Počisti</button></div></form></div>
+</section>
+
+<section id="settings" data-title="Nastavitve">
+  <form id="settingsForm">
+    <div class="card"><h2>Wi-Fi</h2><div class="row"><label>Ime omrežja<input name="wifiSsid" list="nets" maxlength="32"></label><label>Geslo (prazno = nespremenjeno)<input type="password" name="wifiPass" maxlength="63" autocomplete="new-password"></label><button type="button" id="scan">Poišči omrežja</button></div><datalist id="nets"></datalist></div>
+    <div class="card"><h2>Naprava</h2><div class="row"><label>Ime (tudi v Spotifyju)<input name="deviceName" required maxlength="32"></label><label>Časovni pas<input name="timezone" list="tzs" maxlength="63"></label></div>
+      <datalist id="tzs"><option value="CET-1CEST,M3.5.0,M10.5.0/3">Slovenija, srednja Evropa</option><option value="GMT0BST,M3.5.0/1,M10.5.0">London</option><option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Atene</option><option value="UTC0">UTC</option></datalist>
+      <div class="row" style="margin-top:10px"><label>Svetlost (%)<input type="number" name="brightness" min="5" max="100"></label><label>Nočna svetlost (%)<input type="number" name="nightBrightness" min="0" max="100"></label><label>Noč od<input type="time" name="nightFrom"></label><label>Noč do<input type="time" name="nightTo"></label></div></div>
+    <div class="card"><h2>Obvestila</h2><div class="row"><label>Glasnost obvestil (%)<input type="number" name="notifyVolume" min="0" max="100"></label><label>Tihe ure od<input type="time" name="quietFrom"></label><label>Tihe ure do<input type="time" name="quietTo"></label><label>Opomnik za celodnevne dogodke ob<input type="time" name="allDayReminderTime" required></label></div>
+      <div class="row" style="margin-top:10px"><label>Obvestila na telefon: naslov teme ntfy (neobvezno)<input name="ntfyUrl" type="url" maxlength="200" placeholder="https://ntfy.sh/moja-skrivna-tema"></label></div>
+      <div class="muted">Tihe ure utišajo opomnike, budilk pa ne.</div>
+      <div class="row" style="margin-top:10px"><button type="button" data-cmd="notify.test">Preizkusi obvestilo</button></div></div>
+    <div class="card"><h2>Spotify</h2><div class="row"><label class="check"><input type="checkbox" name="spotifyEnabled">Spotify Connect vklopljen</label><label>Kakovost<select name="spotifyBitrate"><option>96</option><option>160</option><option>320</option></select></label><button type="button" data-cmd="spotify.logout">Pozabi prijavljeni račun</button></div></div>
+    <div class="card"><h2>Zaščita</h2><div class="row"><label>Geslo za ta vmesnik (uporabnik: admin)<input type="password" name="adminPass" maxlength="63" autocomplete="new-password"></label><label class="check"><input type="checkbox" name="clearAdmin">Odstrani geslo</label></div></div>
+    <div class="row" style="margin-bottom:12px"><button class="primary">Shrani nastavitve</button></div>
+  </form>
+  <div class="card"><h2>Vzdrževanje</h2><div class="row"><button id="syncTime">Nastavi uro iz brskalnika</button><button data-cmd="restart">Ponovni zagon</button><button id="export">Prenesi varnostno kopijo</button></div>
+    <div class="row" style="margin-top:10px"><label>Obnovi iz varnostne kopije<input type="file" id="import" accept=".json"></label><label>Nova programska oprema (ura_radio.bin)<input type="file" id="ota" accept=".bin"></label></div></div>
+</section>
+</main>
+<div id="msg" role="status"></div>
+<script>
+const $ = s => document.querySelector(s);
+const MONTHS = ['januar','februar','marec','april','maj','junij','julij','avgust','september','oktober','november','december'];
+const WD = ['po','to','sr','če','pe','so','ne'];
+const REMINDERS = [[0,'ob začetku'],[5,'5 min prej'],[15,'15 min prej'],[30,'30 min prej'],[60,'1 uro prej'],[120,'2 uri prej'],[1440,'1 dan prej'],[2880,'2 dni prej'],[10080,'1 teden prej']];
+let data, view = new Date(), sel = iso(new Date()), editEvent = 0, editAlarm = 0, editStation = 0;
+
+function iso(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+function say(text) { const m = $('#msg'); m.textContent = text; m.style.display = 'block'; clearTimeout(say.t); say.t = setTimeout(() => m.style.display = 'none', 4000); }
+
+async function api(method, path, body) {
+  const r = await fetch(path, {method, headers: body === undefined ? {} : {'Content-Type':'application/json'}, body: body === undefined ? undefined : JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Napaka ' + r.status);
+  return j;
+}
+async function guard(fn) { try { await fn(); } catch (e) { say(e.message); } }
+const command = c => guard(async () => { await api('POST', '/api/command', c); setTimeout(poll, 300); });
+async function save(kind, list) { data[kind] = await api('PUT', '/api/' + kind, list); render(); say('Shranjeno'); }
+
+async function load() { data = await api('GET', '/api/data'); fillSettings(); render(); }
+
+async function poll() {
+  let s;
+  try { s = await api('GET', '/api/status'); } catch { $('#clock').textContent = 'ni povezave z napravo'; return; }
+  $('#clock').textContent = s.timeValid ? s.timeText : 'ura ni nastavljena';
+  $('#status').textContent = [s.wifi ? 'Wi-Fi: ' + s.ip : (s.ap ? 'Način za nastavitev' : 'Brez povezave'), 'Naslednja budilka: ' + (s.nextAlarm || 'ni vklopljene'), s.battery >= 0 ? 'Baterija: ' + s.battery + ' %' : ''].filter(Boolean).join(' · ');
+  const p = s.player;
+  $('#station').textContent = p.stationName || '-';
+  $('#rtitle').textContent = p.radioTitle;
+  $('#rstatus').textContent = p.radioStatus || 'ustavljeno';
+  $('#track').textContent = !p.spotifyEnabled ? 'Izklopljen' : !p.spotifyConnected ? 'Ni povezan' : (p.track || 'Povezan');
+  $('#artist').textContent = p.spotifyEnabled && !p.spotifyConnected ? 'V aplikaciji Spotify izberi to napravo (potreben je Premium).' : p.artist;
+  if (document.activeElement !== $('#volume')) $('#volume').value = s.volume;
+  $('#alert').style.display = s.alert.active ? 'block' : 'none';
+  $('#alertTitle').textContent = s.alert.title;
+  $('#alertText').textContent = s.alert.text;
+  $('#snooze').hidden = !s.alert.isAlarm;
+  $('#restart').style.display = s.restartNeeded ? 'block' : 'none';
+}
+
+// ---- koledar ----
+function occurs(e, day) {
+  if (day < e.date || (e.repeat !== 'none' && e.until && day > e.until)) return false;
+  if (day === e.date || e.repeat === 'daily') return true;
+  if (e.repeat === 'weekly') return Math.round((Date.parse(day) - Date.parse(e.date)) / 864e5) % 7 === 0;
+  if (e.repeat === 'monthly') return day.slice(8) === e.date.slice(8);
+  if (e.repeat === 'yearly') return day.slice(5) === e.date.slice(5);
+  return false;
+}
+const eventsOn = day => data.events.filter(e => occurs(e, day)).sort((a,b) => (a.allDay ? '' : a.time).localeCompare(b.allDay ? '' : b.time));
+
+function renderCalendar() {
+  const y = view.getFullYear(), m = view.getMonth();
+  $('#month').textContent = MONTHS[m] + ' ' + y;
+  const cal = $('#cal'); cal.replaceChildren(...WD.map(d => el('b', {textContent: d})));
+  for (let i = (new Date(y, m, 1).getDay() + 6) % 7; i > 0; i--) cal.append(el('span'));
+  for (let d = 1; d <= new Date(y, m+1, 0).getDate(); d++) {
+    const day = iso(new Date(y, m, d));
+    const b = el('button', {type: 'button', textContent: d, onclick: () => { sel = day; renderCalendar(); }});
+    b.className = [eventsOn(day).length ? 'has' : '', day === iso(new Date()) ? 'today' : '', day === sel ? 'sel' : ''].join(' ');
+    b.dataset.day = day;
+    cal.append(b);
+  }
+  const [sy, sm, sd] = sel.split('-').map(Number);
+  $('#dayTitle').textContent = sd + '. ' + MONTHS[sm-1] + ' ' + sy;
+  const list = eventsOn(sel);
+  $('#dayList').replaceChildren(...(list.length ? list.map(e => el('div', {className: 'item'},
+    el('div', {}, el('div', {textContent: (e.allDay ? 'cel dan' : e.time) + '  ' + e.title}),
+      el('div', {className: 'muted', textContent: [e.note, e.reminders.length ? 'opomniki: ' + e.reminders.map(reminderName).join(', ') : ''].filter(Boolean).join(' · ')})),
+    el('button', {textContent: 'Uredi', onclick: () => openEvent(e)}))) : [el('p', {className: 'muted', textContent: 'Ni dogodkov.'})]));
+}
+const reminderName = v => (REMINDERS.find(r => r[0] === v) || [0, v + ' min prej'])[1];
+
+function openEvent(e) {
+  e = e || {id: 0, title: '', date: sel, time: '09:00', allDay: false, repeat: 'none', until: '', reminders: [15], sound: 'chime', persistent: false, note: ''};
+  editEvent = e.id;
+  const f = $('#eventForm').elements;
+  for (const k of ['title','date','time','repeat','until','sound','note']) f[k].value = e[k];
+  f.allDay.checked = e.allDay; f.persistent.checked = e.persistent;
+  const values = [...new Set([...REMINDERS.map(r => r[0]), ...e.reminders])].sort((a,b) => a-b);
+  $('#reminders').replaceChildren(...values.map(v => el('label', {className: 'check'}, el('input', {type: 'checkbox', value: v, checked: e.reminders.includes(v)}), reminderName(v))));
+  $('#delEvent').hidden = !e.id;
+  $('#eventCard').style.display = 'block';
+  $('#eventCard').scrollIntoView({behavior: 'smooth'});
+}
+$('#eventForm').onsubmit = ev => { ev.preventDefault(); guard(async () => {
+  const f = ev.target.elements;
+  const e = {id: editEvent, allDay: f.allDay.checked, persistent: f.persistent.checked,
+    reminders: [...document.querySelectorAll('#reminders input:checked')].map(i => +i.value)};
+  for (const k of ['title','date','time','repeat','until','sound','note']) e[k] = f[k].value;
+  await save('events', [...data.events.filter(x => x.id !== editEvent), e]);
+  sel = e.date; view = new Date(e.date + 'T12:00'); $('#eventCard').style.display = 'none'; renderCalendar();
+}); };
+$('#delEvent').onclick = () => { if (confirm('Izbrišem dogodek (vse ponovitve)?')) guard(async () => { await save('events', data.events.filter(x => x.id !== editEvent)); $('#eventCard').style.display = 'none'; }); };
+$('#newEvent').onclick = () => openEvent();
+$('#cancelEvent').onclick = () => $('#eventCard').style.display = 'none';
+$('#prevM').onclick = () => { view = new Date(view.getFullYear(), view.getMonth()-1, 1); renderCalendar(); };
+$('#nextM').onclick = () => { view = new Date(view.getFullYear(), view.getMonth()+1, 1); renderCalendar(); };
+
+// ---- budilke ----
+const daysText = d => d === 0 ? 'enkrat' : d === 127 ? 'vsak dan' : d === 31 ? 'delavniki' : d === 96 ? 'vikend' : WD.filter((_, i) => d & (1 << i)).join(' ');
+function renderAlarms() {
+  $('#alarmList').replaceChildren(...(data.alarms.length ? data.alarms.map(a => el('div', {className: 'item'},
+    el('div', {}, el('div', {className: 'big', textContent: a.time}), el('div', {className: 'muted', textContent: [a.label, daysText(a.days), a.sound === 'radio' ? 'radio' : 'piski'].filter(Boolean).join(' · ')})),
+    el('div', {className: 'row'},
+      el('label', {className: 'check'}, el('input', {type: 'checkbox', checked: a.enabled, onchange: ev => guard(() => save('alarms', data.alarms.map(x => x.id === a.id ? {...x, enabled: ev.target.checked} : x)))}), 'vklopljena'),
+      el('button', {textContent: 'Preizkusi', onclick: () => command({cmd: 'alarm.test', id: a.id})}),
+      el('button', {textContent: 'Uredi', onclick: () => openAlarm(a)})))) : [el('p', {className: 'muted', textContent: 'Ni budilk.'})]));
+}
+function openAlarm(a) {
+  a = a || {id: 0, enabled: true, time: '07:00', days: 31, label: '', sound: 'beep', station: data.stations[0]?.id || 0, volume: 60, snoozeMin: 9, rampSec: 30};
+  editAlarm = a.id;
+  const f = $('#alarmForm').elements;
+  f.station.replaceChildren(...data.stations.map(s => el('option', {value: s.id, textContent: s.name})));
+  for (const k of ['time','label','sound','station','volume','snoozeMin','rampSec']) f[k].value = a[k];
+  $('#days').replaceChildren(...WD.map((d, i) => el('label', {className: 'check'}, el('input', {type: 'checkbox', value: 1 << i, checked: !!(a.days & (1 << i))}), d)));
+  $('#delAlarm').hidden = !a.id;
+  $('#alarmCard').style.display = 'block';
+  $('#alarmCard').scrollIntoView({behavior: 'smooth'});
+}
+$('#alarmForm').onsubmit = ev => { ev.preventDefault(); guard(async () => {
+  const f = ev.target.elements;
+  const a = {id: editAlarm, enabled: true, time: f.time.value, label: f.label.value, sound: f.sound.value, station: +f.station.value || 0, volume: +f.volume.value, snoozeMin: +f.snoozeMin.value, rampSec: +f.rampSec.value,
+    days: [...document.querySelectorAll('#days input:checked')].reduce((s, i) => s | +i.value, 0)};
+  const list = editAlarm ? data.alarms.map(x => x.id === editAlarm ? a : x) : [...data.alarms, a];
+  await save('alarms', list); $('#alarmCard').style.display = 'none';
+}); };
+$('#delAlarm').onclick = () => guard(async () => { await save('alarms', data.alarms.filter(x => x.id !== editAlarm)); $('#alarmCard').style.display = 'none'; });
+$('#newAlarm').onclick = () => openAlarm();
+$('#cancelAlarm').onclick = () => $('#alarmCard').style.display = 'none';
+
+// ---- radio ----
+function renderStations() {
+  $('#stationList').replaceChildren(...data.stations.map(s => el('div', {className: 'item'},
+    el('div', {}, el('div', {textContent: s.name}), el('div', {className: 'muted', textContent: s.url})),
+    el('div', {className: 'row'},
+      el('button', {textContent: '▶', title: 'Predvajaj', onclick: () => command({cmd: 'radio.play', id: s.id})}),
+      el('button', {textContent: 'Uredi', onclick: () => { editStation = s.id; const f = $('#stationForm').elements; f.name.value = s.name; f.url.value = s.url; $('#stationFormTitle').textContent = 'Uredi postajo'; }}),
+      el('button', {textContent: '✕', title: 'Izbriši', className: 'danger', onclick: () => { if (confirm('Izbrišem postajo ' + s.name + '?')) guard(() => save('stations', data.stations.filter(x => x.id !== s.id))); }})))));
+  const cur = $('#stationSel').value;
+  $('#stationSel').replaceChildren(...data.stations.map(s => el('option', {value: s.id, textContent: s.name})));
+  if (cur) $('#stationSel').value = cur;
+}
+function clearStation() { editStation = 0; $('#stationForm').reset(); $('#stationFormTitle').textContent = 'Dodaj postajo'; }
+$('#stationForm').onsubmit = ev => { ev.preventDefault(); guard(async () => {
+  const f = ev.target.elements, s = {id: editStation, name: f.name.value, url: f.url.value};
+  await save('stations', editStation ? data.stations.map(x => x.id === editStation ? s : x) : [...data.stations, s]); clearStation();
+}); };
+$('#cancelStation').onclick = clearStation;
+
+// ---- nastavitve ----
+const TEXT = ['wifiSsid','deviceName','timezone','nightFrom','nightTo','quietFrom','quietTo','allDayReminderTime','ntfyUrl'];
+const NUM = ['brightness','nightBrightness','notifyVolume','spotifyBitrate'];
+function fillSettings() {
+  const s = data.settings, f = $('#settingsForm').elements;
+  for (const k of [...TEXT, ...NUM]) f[k].value = s[k];
+  f.spotifyEnabled.checked = s.spotifyEnabled;
+  f.wifiPass.value = f.adminPass.value = ''; f.clearAdmin.checked = false;
+  $('#devname').textContent = s.deviceName;
+}
+$('#settingsForm').onsubmit = ev => { ev.preventDefault(); guard(async () => {
+  const f = ev.target.elements, s = {spotifyEnabled: f.spotifyEnabled.checked};
+  for (const k of TEXT) s[k] = f[k].value;
+  for (const k of NUM) s[k] = +f[k].value;
+  if (f.wifiPass.value) s.wifiPass = f.wifiPass.value;
+  else if (s.wifiSsid !== data.settings.wifiSsid) s.wifiPass = '';
+  if (f.adminPass.value) s.adminPass = f.adminPass.value;
+  if (f.clearAdmin.checked) s.adminPass = '';
+  data.settings = await api('PUT', '/api/settings', s); fillSettings(); say('Shranjeno'); setTimeout(poll, 1500);
+}); };
+$('#scan').onclick = () => guard(async () => { say('Iščem omrežja ...'); const n = await api('GET', '/api/wifi/scan'); $('#nets').replaceChildren(...n.map(x => el('option', {value: x.ssid}))); say('Najdenih omrežij: ' + n.length + '. Klikni v polje z imenom.'); });
+$('#syncTime').onclick = () => command({cmd: 'time.set', epoch: Math.floor(Date.now()/1000)});
+$('#export').onclick = () => guard(async () => { const j = await api('GET', '/api/export'); const a = el('a', {href: URL.createObjectURL(new Blob([JSON.stringify(j, null, 2)], {type: 'application/json'})), download: 'ura-radio.json'}); a.click(); });
+$('#import').onchange = ev => guard(async () => {
+  const j = JSON.parse(await ev.target.files[0].text());
+  if (!confirm('Prepišem postaje, budilke, dogodke in nastavitve?')) return;
+  const s = {...j.settings}; delete s.wifiSsid; delete s.hasWifiPass; delete s.hasAdminPass;
+  await api('PUT', '/api/stations', j.stations); await api('PUT', '/api/alarms', j.alarms);
+  await api('PUT', '/api/events', j.events); await api('PUT', '/api/settings', s);
+  await load(); say('Obnovljeno');
+});
+$('#ota').onchange = ev => guard(async () => {
+  const file = ev.target.files[0];
+  if (!file || !confirm('Naložim ' + file.name + ' in znova zaženem napravo?')) return;
+  say('Nalagam, ne izklapljaj naprave ...');
+  const r = await fetch('/api/ota', {method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: file});
+  const j = await r.json().catch(() => ({}));
+  say(r.ok ? 'Uspelo. Naprava se zaganja.' : j.error || 'Napaka');
+});
+
+// ---- splošno ----
+function render() { renderCalendar(); renderAlarms(); renderStations(); }
+function show(id) {
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === id));
+}
+document.querySelectorAll('section').forEach(s => { const b = el('button', {textContent: s.dataset.title, onclick: () => { location.hash = s.id; show(s.id); }}); b.dataset.tab = s.id; $('#nav').append(b); });
+document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => command({cmd: b.dataset.cmd}));
+$('#play').onclick = () => command({cmd: 'radio.play', id: +$('#stationSel').value || 0});
+$('#snooze').onclick = () => command({cmd: 'alert.snooze'});
+$('#dismiss').onclick = () => command({cmd: 'alert.dismiss'});
+$('#volume').onchange = ev => command({cmd: 'volume', value: +ev.target.value});
+show(document.getElementById(location.hash.slice(1)) ? location.hash.slice(1) : 'home');
+guard(load).then(poll);
+setInterval(poll, 3000);
+</script>
+</body>
+</html>
