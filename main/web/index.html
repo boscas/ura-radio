@@ -54,6 +54,7 @@ form{display:flex;flex-direction:column;gap:10px}
   <div class="card"><h2>Spotify Connect</h2><div class="big" id="track">-</div><div id="artist" class="muted"></div>
     <div class="row" style="margin-top:10px"><button data-cmd="spotify.prev">⏮ Prejšnja</button><button data-cmd="spotify.toggle">⏯ Predvajaj / pavza</button><button data-cmd="spotify.next">⏭ Naslednja</button></div></div>
   <div class="card"><h2>Glasnost</h2><input type="range" id="volume" min="0" max="100" style="width:100%"></div>
+  <div class="card"><h2>Svetlost zaslona</h2><div class="row"><label>Podnevi<input type="range" id="bright" min="5" max="100"></label><label>Ponoči<input type="range" id="nightBright" min="0" max="100"></label></div><div class="muted">Takoj se uveljavi in shrani. Ure za nočni način so v Nastavitvah.</div></div>
   <div class="card"><h2>Zaspi</h2><div class="muted" id="sleepInfo">ni nastavljeno</div>
     <div class="row" style="margin-top:8px"><select id="sleepSel" aria-label="Čas do ustavitve"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="90">90 min</option><option value="120">2 uri</option></select><button class="primary" id="sleepSet">Nastavi</button><button id="sleepOff">Prekliči</button></div></div>
 </section>
@@ -153,6 +154,8 @@ async function poll() {
   $('#track').textContent = !p.spotifyEnabled ? 'Izklopljen' : !p.spotifyConnected ? 'Ni povezan' : (p.track || 'Povezan');
   $('#artist').textContent = p.spotifyEnabled && !p.spotifyConnected ? 'V aplikaciji Spotify izberi to napravo (potreben je Premium).' : p.artist;
   $('#sleepInfo').textContent = s.sleep > 0 ? 'Radio in Spotify se ustavita čez ' + Math.floor(s.sleep / 60) + ':' + String(s.sleep % 60).padStart(2, '0') : 'ni nastavljeno';
+  if (document.activeElement !== $('#bright')) $('#bright').value = s.brightness;
+  if (document.activeElement !== $('#nightBright')) $('#nightBright').value = s.nightBrightness;
   if (document.activeElement !== $('#volume')) $('#volume').value = s.volume;
   $('#alert').style.display = s.alert.active ? 'block' : 'none';
   $('#alertTitle').textContent = s.alert.title;
@@ -335,6 +338,8 @@ function show(id) {
 document.querySelectorAll('section').forEach(s => { const b = el('button', {textContent: s.dataset.title, onclick: () => { location.hash = s.id; show(s.id); }}); b.dataset.tab = s.id; $('#nav').append(b); });
 document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => command({cmd: b.dataset.cmd}));
 $('#play').onclick = () => command({cmd: 'radio.play', id: +$('#stationSel').value || 0});
+$('#bright').onchange = () => { const v = +$('#bright').value; command({cmd: 'brightness', day: v}); if (data?.settings) { data.settings.brightness = v; $('#settingsForm').elements.brightness.value = v; } };
+$('#nightBright').onchange = () => { const v = +$('#nightBright').value; command({cmd: 'brightness', night: v}); if (data?.settings) { data.settings.nightBrightness = v; $('#settingsForm').elements.nightBrightness.value = v; } };
 $('#sleepSet').onclick = () => command({cmd: 'sleep.set', minutes: +$('#sleepSel').value});
 $('#sleepOff').onclick = () => command({cmd: 'sleep.set', minutes: 0});
 $('#snooze').onclick = () => command({cmd: 'alert.snooze'});

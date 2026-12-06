@@ -66,7 +66,7 @@ std::deque<core::Fire> reminders;
 core::Fire shownReminder;
 bool showingReminder = false;
 int64_t reminderShownMs = 0, lastChimeMs = 0;
-int64_t volumeDirtyMs = 0, restartAtMs = 0;
+int64_t volumeDirtyMs = 0, restartAtMs = 0, brightnessDirtyMs = 0;
 std::atomic<int64_t> sleepEndMs{0};  // konec časovnika "zaspi" (nowMs), 0 = ni nastavljen
 bool sleepFading = false;            // samo glavno opravilo
 constexpr int64_t SLEEP_FADE_MS = 20000;
@@ -404,6 +404,8 @@ class Hooks : public core::ApiHooks {
             {"battery", s.battery},
             {"volume", s.volume},
             {"sleep", s.sleepSec},
+            {"brightness", s.brightness},
+            {"nightBrightness", s.nightBrightness},
             {"weather",
              {{"configured", s.weather.configured}, {"valid", s.weather.valid}, {"place", s.weather.place},
               {"temp", s.weather.temp}, {"text", s.weather.text}, {"error", s.weather.error}}},
@@ -436,6 +438,11 @@ class Hooks : public core::ApiHooks {
     else if (cmd == "spotify.prev") app::spotifyStep(-1);
     else if (cmd == "spotify.logout") post([] { spotify::logout(); restartNeeded = true; });
     else if (cmd == "volume") app::setVolume(number("value"));
+    else if (cmd == "brightness") {
+      long long d = j.contains("day") ? number("day") : -1, n = j.contains("night") ? number("night") : -1;
+      if ((d != -1 && (d < 5 || d > 100)) || (n != -1 && (n < 0 || n > 100))) return "neveljavna svetlost";
+      app::setBrightness(static_cast<int>(d), static_cast<int>(n));
+    }
     else if (cmd == "alert.dismiss") app::alertDismiss();
     else if (cmd == "alert.snooze") app::alertSnooze();
     else if (cmd == "alarm.test") {
@@ -528,6 +535,8 @@ Snapshot snapshot() {
     s.dataVersion = store.version;
     s.stations = store.data.stations;
     s.deviceName = store.data.settings.deviceName;
+    s.brightness = store.data.settings.brightness;
+    s.nightBrightness = store.data.settings.nightBrightness;
     s.player.spotifyEnabled = store.data.settings.spotifyEnabled;
   }
   std::lock_guard<std::mutex> l(stateMx);
@@ -577,6 +586,14 @@ void radioStop() {
   });
 }
 void radioStep(int dir) { post([dir] { stepRadio(dir); }); }
+void setBrightness(int day, int night) {
+  post([day, night] {
+    std::lock_guard<std::recursive_mutex> l(store.mutex);
+    if (day >= 0) store.data.settings.brightness = std::clamp(day, 5, 100);
+    if (night >= 0) store.data.settings.nightBrightness = std::clamp(night, 0, 100);
+    brightnessDirtyMs = nowMs();  // na flash zapišemo šele, ko se drsnik umiri
+  });
+}
 void sleepSet(int minutes) { post([minutes] { setSleepTimer(std::clamp(minutes, 0, 480)); }); }
 void spotifyToggle() { post([] { spotify::toggle(); }); }
 void spotifyStep(int dir) { post([dir] { dir > 0 ? spotify::next() : spotify::previous(); }); }
@@ -684,6 +701,11 @@ extern "C" void app_main(void) {
         store.data.settings.volume = volume;
         store.saveSettings();
       }
+    }
+    if (brightnessDirtyMs && nowMs() - brightnessDirtyMs > 3000) {
+      brightnessDirtyMs = 0;
+      std::lock_guard<std::recursive_mutex> l(store.mutex);
+      store.saveSettings();
     }
     if (restartAtMs && nowMs() > restartAtMs) esp_restart();
     tick++;

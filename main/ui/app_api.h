@@ -42,6 +42,7 @@ struct Snapshot {
   std::string deviceName;
   int volume = 50;
   int battery = -1;  // %, -1 = ni baterije
+  int brightness = 80, nightBrightness = 15;  // %
   int sleepSec = 0;  // preostanek časovnika "zaspi", 0 = ni nastavljen
   PlayerState player;
   WeatherState weather;
@@ -58,6 +59,7 @@ Snapshot snapshot();
 void radioPlay(int stationId);  // 0 = zadnja
 void radioStop();
 void radioStep(int dir);
+void setBrightness(int day, int night);  // -1 = ne spremeni
 void sleepSet(int minutes);  // 0 = prekliči
 void spotifyToggle();
 void spotifyStep(int dir);

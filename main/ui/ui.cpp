@@ -21,9 +21,11 @@ const char* MONTHS[] = {"januar", "februar", "marec", "april", "maj", "junij",
 const char* WEEKDAYS[] = {"ponedeljek", "torek", "sreda", "četrtek", "petek", "sobota", "nedelja"};
 
 lv_obj_t* tv;
-lv_obj_t* pages[6];
+lv_obj_t* pages[7];
 // ura
 lv_obj_t *lTime, *lWeekday, *lDate, *lNextAlarm, *lNextEvent, *lStatus, *lPlaying;
+// zaslon
+lv_obj_t *brDay, *brNight, *lBrDay, *lBrNight;
 // vreme
 lv_obj_t *lWxTemp, *lWxUnit, *lWxText, *lWxPlace, *lClockTemp;
 lv_obj_t *wxCard[3], *wxDay[3], *wxDesc[3], *wxHi[3], *wxLo[3];
@@ -151,6 +153,44 @@ void buildClock(lv_obj_t* p) {
   oneLine(lStatus, 280);
   lClockTemp = label(p, &font_sl_28, ACCENT);
   lv_obj_align(lClockTemp, LV_ALIGN_TOP_RIGHT, -14, 12);
+}
+
+lv_obj_t* brightSlider(lv_obj_t* parent, int x, int y, int w, int lo, bool night) {
+  lv_obj_t* s = lv_slider_create(parent);
+  lv_obj_set_pos(s, x, y);
+  lv_obj_set_size(s, w, 8);
+  lv_slider_set_range(s, lo, 100);
+  lv_obj_set_style_bg_color(s, ACCENT, LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(s, ACCENT, LV_PART_KNOB);
+  lv_obj_set_ext_click_area(s, 14);
+  lv_obj_remove_flag(s, LV_OBJ_FLAG_GESTURE_BUBBLE);
+  lv_obj_add_event_cb(
+      s,
+      [](lv_event_t* e) {
+        int v = lv_slider_get_value((lv_obj_t*)lv_event_get_target(e));
+        bool isNight = lv_event_get_user_data(e) != nullptr;
+        app::setBrightness(isNight ? -1 : v, isNight ? v : -1);
+        setText(isNight ? lBrNight : lBrDay, std::to_string(v) + " %");
+      },
+      LV_EVENT_VALUE_CHANGED, night ? (void*)1 : nullptr);
+  return s;
+}
+
+void buildScreen(lv_obj_t* p) {
+  lv_obj_t* l1 = label(p, &font_sl_20, FG, "Svetlost");
+  lv_obj_set_pos(l1, 24, 18);
+  brDay = brightSlider(p, 230, 28, 300, 5, false);
+  lBrDay = label(p, &font_sl_20, ACCENT, "");
+  lv_obj_set_pos(lBrDay, 552, 18);
+  lv_obj_t* l2 = label(p, &font_sl_20, FG, "Nočna svetlost");
+  lv_obj_set_pos(l2, 24, 68);
+  brNight = brightSlider(p, 230, 78, 300, 0, true);
+  lBrNight = label(p, &font_sl_20, ACCENT, "");
+  lv_obj_set_pos(lBrNight, 552, 68);
+  lv_obj_t* note = label(p, &font_sl_16, MUTED, "Ponoči se zaslon zatemni po urniku (nastavitve v brskalniku). Dotik ga takoj osvetli.");
+  lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(note, 592);
+  lv_obj_set_pos(note, 24, 118);
 }
 
 void buildWeather(lv_obj_t* p) {
@@ -399,6 +439,13 @@ void setHidden(lv_obj_t* o, bool hidden) {
 
 }  // namespace
 
+void refreshScreen(const app::Snapshot& s) {
+  if (!lv_obj_has_state(brDay, LV_STATE_PRESSED)) lv_slider_set_value(brDay, s.brightness, LV_ANIM_OFF);
+  if (!lv_obj_has_state(brNight, LV_STATE_PRESSED)) lv_slider_set_value(brNight, s.nightBrightness, LV_ANIM_OFF);
+  setText(lBrDay, std::to_string(s.brightness) + " %");
+  setText(lBrNight, std::to_string(s.nightBrightness) + " %");
+}
+
 void refreshWeather(const app::Snapshot& s) {
   const auto& w = s.weather;
   setText(lClockTemp, w.valid ? std::to_string(w.temp) + " °C" : "");
@@ -475,6 +522,7 @@ void refresh() {
     setText(lPlaying, "");
 
   if (s.timeValid) refreshCalendar(s);
+  refreshScreen(s);
   refreshWeather(s);
   refreshRadio(s);
   refreshSpotify(s);
@@ -502,7 +550,7 @@ void refresh() {
 }
 
 void showPage(int index) {
-  if (index >= 0 && index < 6) lv_tileview_set_tile_by_index(tv, index, 0, LV_ANIM_OFF);
+  if (index >= 0 && index < 7) lv_tileview_set_tile_by_index(tv, index, 0, LV_ANIM_OFF);
 }
 
 void create() {
@@ -512,7 +560,7 @@ void create() {
   lv_obj_set_size(tv, W, H);
   lv_obj_set_style_bg_color(tv, BG, 0);
   lv_obj_set_scrollbar_mode(tv, LV_SCROLLBAR_MODE_OFF);
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < 7; i++) {
     pages[i] = lv_tileview_add_tile(tv, i, 0, LV_DIR_HOR);
     lv_obj_remove_flag(pages[i], LV_OBJ_FLAG_SCROLL_ELASTIC);
   }
@@ -522,6 +570,7 @@ void create() {
   buildRadio(pages[3]);
   buildSpotify(pages[4]);
   aList = column(pages[5], 12, 8, 616, 158);
+  buildScreen(pages[6]);
   buildOverlays(scr);
   lv_timer_create([](lv_timer_t*) { refresh(); }, 500, nullptr);
   refresh();
