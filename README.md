@@ -56,6 +56,7 @@ Na zaslonu z drsanjem levo/desno: ura, koledar, radio, Spotify, budilke.
 - **Obvestila na telefon:** namesti aplikacijo [ntfy](https://ntfy.sh), naroči se na težko uganljivo temo
   in njen naslov vpiši v nastavitve. Kdor pozna ime javne teme, lahko obvestila bere.
 - **Radio:** neposredni MP3 in AAC tokovi ter seznami `.m3u` / `.pls`.
+- **Zaspi:** časovnik (15–90 min na zaslonu, do 8 ur prek API-ja `sleep.set`), po izteku radio in Spotify utihneta (zadnjih 20 s se glasnost zniža). Gumb *Zaspi* je na straneh Radio in Spotify ter v brskalniku. Budilka časovnik prekliče.
 - **Spotify:** telefon in naprava naj bosta v istem omrežju; v aplikaciji Spotify med napravami izberi *Ura Radio*.
 
 ## Omejitve

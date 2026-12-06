@@ -31,6 +31,7 @@ struct Snapshot {
   std::string deviceName;
   int volume = 50;
   int battery = -1;  // %, -1 = ni baterije
+  int sleepSec = 0;  // preostanek časovnika "zaspi", 0 = ni nastavljen
   PlayerState player;
   Alert alert;
   std::vector<core::Alarm> alarms;
@@ -45,6 +46,7 @@ Snapshot snapshot();
 void radioPlay(int stationId);  // 0 = zadnja
 void radioStop();
 void radioStep(int dir);
+void sleepSet(int minutes);  // 0 = prekliči
 void spotifyToggle();
 void spotifyStep(int dir);
 void setVolume(int v);

@@ -30,7 +30,7 @@ long calShownDay = -1;
 std::string calSig, radioSig, alarmSig;
 int monthOffset = 0;
 // radio
-lv_obj_t *rList, *lStation, *lTitle, *lRStatus, *bRPlayLbl, *rVol;
+lv_obj_t *rList, *lStation, *lTitle, *lRStatus, *bRPlayLbl, *rVol, *bRSleepLbl, *bSpSleepLbl;
 // spotify
 lv_obj_t *lTrack, *lArtist, *lSpState, *bSpPlayLbl, *spVol;
 // budilke
@@ -104,6 +104,27 @@ lv_obj_t* volumeSlider(lv_obj_t* parent, int x, int y, int w) {
 
 void setText(lv_obj_t* l, const std::string& s) {
   if (s != lv_label_get_text(l)) lv_label_set_text(l, s.c_str());
+}
+
+// Gumb "Zaspi": vsak dotik izbere naslednji čas (15, 30, 45, 60, 90 min), po zadnjem se časovnik izklopi.
+void onSleepTap(lv_event_t*) {
+  static const int PRESETS[] = {15, 30, 45, 60, 90};
+  int left = (app::snapshot().sleepSec + 59) / 60;
+  int next = 0;
+  for (int m : PRESETS)
+    if (m > left) {
+      next = m;
+      break;
+    }
+  app::sleepSet(next);
+}
+
+std::string sleepText(int sec) {
+  if (sec <= 0) return "Zaspi";
+  char buf[16];
+  if (sec >= 3600) snprintf(buf, sizeof(buf), "%dh%02d", sec / 3600, sec / 60 % 60);
+  else snprintf(buf, sizeof(buf), "%d:%02d", sec / 60, sec % 60);
+  return buf;
 }
 
 void buildClock(lv_obj_t* p) {
@@ -211,6 +232,7 @@ void buildRadio(lv_obj_t* p) {
     else app::radioPlay(0);
   }, nullptr, &bRPlayLbl);
   button(p, 432, 90, 80, 44, LV_SYMBOL_NEXT, [](lv_event_t*) { app::radioStep(1); });
+  button(p, 520, 90, 108, 44, "Zaspi", onSleepTap, nullptr, &bRSleepLbl);
   rVol = volumeSlider(p, 258, 152, 370);
 }
 
@@ -237,6 +259,7 @@ void refreshRadio(const app::Snapshot& s) {
   setText(lTitle, pl.radioTitle);
   setText(lRStatus, pl.radioStatus.empty() ? "ustavljeno" : pl.radioStatus);
   setText(bRPlayLbl, pl.radioPlaying ? LV_SYMBOL_STOP : LV_SYMBOL_PLAY);
+  setText(bRSleepLbl, sleepText(s.sleepSec));
 }
 
 void buildSpotify(lv_obj_t* p) {
@@ -251,7 +274,8 @@ void buildSpotify(lv_obj_t* p) {
   button(p, 16, 112, 74, 48, LV_SYMBOL_PREV, [](lv_event_t*) { app::spotifyStep(-1); });
   button(p, 98, 112, 74, 48, LV_SYMBOL_PLAY, [](lv_event_t*) { app::spotifyToggle(); }, nullptr, &bSpPlayLbl);
   button(p, 180, 112, 74, 48, LV_SYMBOL_NEXT, [](lv_event_t*) { app::spotifyStep(1); });
-  spVol = volumeSlider(p, 276, 132, 350);
+  button(p, 262, 112, 106, 48, "Zaspi", onSleepTap, nullptr, &bSpSleepLbl);
+  spVol = volumeSlider(p, 376, 132, 250);
   lSpState = label(p, &font_sl_16, MUTED);
   lv_obj_align(lSpState, LV_ALIGN_TOP_RIGHT, -16, 10);
 }
@@ -272,6 +296,7 @@ void refreshSpotify(const app::Snapshot& s) {
     setText(lSpState, pl.spotifyPlaying ? "predvaja" : "pavza");
   }
   setText(bSpPlayLbl, pl.spotifyPlaying ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+  setText(bSpSleepLbl, sleepText(s.sleepSec));
 }
 
 void refreshAlarms(const app::Snapshot& s) {

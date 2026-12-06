@@ -13,6 +13,7 @@ Snapshot snapshot() { return snap; }
 void radioPlay(int) {}
 void radioStop() {}
 void radioStep(int) {}
+void sleepSet(int) {}
 void spotifyToggle() {}
 void spotifyStep(int) {}
 void setVolume(int) {}
@@ -68,6 +69,7 @@ int main() {
   snap.events.push_back(e);
   snap.stations = core::defaultStations();
   snap.nextAlarm = core::localEpoch(core::daysFromCivil(2026, 12, 4), 17, 30);
+  snap.sleepSec = 1485;
   snap.player.radioPlaying = true;
   snap.player.stationId = 1;
   snap.player.stationName = "SomaFM Groove Salad";

@@ -66,6 +66,9 @@ core::Fire shownReminder;
 bool showingReminder = false;
 int64_t reminderShownMs = 0, lastChimeMs = 0;
 int64_t volumeDirtyMs = 0, restartAtMs = 0;
+std::atomic<int64_t> sleepEndMs{0};  // konec časovnika "zaspi" (nowMs), 0 = ni nastavljen
+bool sleepFading = false;            // samo glavno opravilo
+constexpr int64_t SLEEP_FADE_MS = 20000;
 
 int64_t nowMs() { return esp_timer_get_time() / 1000; }
 bool timeValid() { return time(nullptr) > 1750000000; }
@@ -159,6 +162,42 @@ void silenceAlarm() {
   audio::release(audio::Source::ALARM);
   audio::setOverrideVolume(-1);
   clearAlert();
+}
+
+void setSleepTimer(int minutes) {
+  if (sleepFading) {
+    audio::setOverrideVolume(-1);
+    sleepFading = false;
+  }
+  sleepEndMs = minutes > 0 ? nowMs() + minutes * 60000LL : 0;
+}
+
+// Zadnjih 20 s glasnost enakomerno pade, nato se radio in Spotify ustavita.
+void runSleepTimer() {
+  int64_t end = sleepEndMs;
+  if (!end) return;
+  if (ringing.active) {  // budilka ima prednost
+    sleepEndMs = 0;
+    sleepFading = false;
+    return;
+  }
+  int64_t left = end - nowMs();
+  if (left > SLEEP_FADE_MS) return;
+  if (left > 0) {
+    int base;
+    {
+      std::lock_guard<std::mutex> l(stateMx);
+      base = volume;
+    }
+    audio::setOverrideVolume(static_cast<int>(base * left / SLEEP_FADE_MS));
+    sleepFading = true;
+    return;
+  }
+  if (radio::state().playing) stopRadio();
+  spotify::pause();
+  audio::setOverrideVolume(-1);
+  sleepFading = false;
+  sleepEndMs = 0;
 }
 
 void startAlarm(const core::Alarm& a, const std::string& title) {
@@ -363,6 +402,7 @@ class Hooks : public core::ApiHooks {
             {"ap", !s.apSsid.empty()},
             {"battery", s.battery},
             {"volume", s.volume},
+            {"sleep", s.sleepSec},
             {"nextAlarm", s.nextAlarm ? core::formatDateShort(core::localDay(s.nextAlarm)) + " " + core::formatHm(s.nextAlarm) : ""},
             {"player",
              {{"radioPlaying", s.player.radioPlaying}, {"stationId", s.player.stationId},
@@ -383,7 +423,11 @@ class Hooks : public core::ApiHooks {
     auto number = [&](const char* key) { return j.contains(key) ? j.at(key).get<long long>() : 0LL; };
     if (cmd == "radio.play") app::radioPlay(number("id"));
     else if (cmd == "radio.stop") app::radioStop();
-    else if (cmd == "spotify.toggle") app::spotifyToggle();
+    else if (cmd == "sleep.set") {
+      long long m = number("minutes");
+      if (m < 0 || m > 480) return "neveljaven čas";
+      app::sleepSet(static_cast<int>(m));
+    } else if (cmd == "spotify.toggle") app::spotifyToggle();
     else if (cmd == "spotify.next") app::spotifyStep(1);
     else if (cmd == "spotify.prev") app::spotifyStep(-1);
     else if (cmd == "spotify.logout") post([] { spotify::logout(); restartNeeded = true; });
@@ -485,6 +529,10 @@ Snapshot snapshot() {
   s.battery = ::battery;
   s.alert = alert;
   s.nextAlarm = ::nextAlarm;
+  {
+    int64_t end = sleepEndMs;
+    s.sleepSec = end ? static_cast<int>(std::max<int64_t>(0, (end - nowMs() + 999) / 1000)) : 0;
+  }
   s.player.radioPlaying = r.playing;
   s.player.radioTitle = r.title;
   s.player.radioStatus = r.status;
@@ -510,6 +558,7 @@ void radioStop() {
   });
 }
 void radioStep(int dir) { post([dir] { stepRadio(dir); }); }
+void sleepSet(int minutes) { post([minutes] { setSleepTimer(std::clamp(minutes, 0, 480)); }); }
 void spotifyToggle() { post([] { spotify::toggle(); }); }
 void spotifyStep(int dir) { post([dir] { dir > 0 ? spotify::next() : spotify::previous(); }); }
 void setVolume(int v) { post([v] { applyVolume(v, true); }); }
@@ -579,6 +628,7 @@ extern "C" void app_main(void) {
     }
     handleKeys();
     runAlerts();
+    runSleepTimer();
     applyBrightness();
     if (tick % 10 == 0) {  // vsako sekundo
       runScheduler();
