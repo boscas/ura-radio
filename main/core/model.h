@@ -24,6 +24,8 @@ struct Settings {
   std::string allDayReminderTime = "08:00";
   bool spotifyEnabled = true;
   int spotifyBitrate = 160;
+  std::string weatherName;  // prazno = vreme izklopljeno
+  double weatherLat = 0, weatherLon = 0;
 };
 
 struct Alarm {

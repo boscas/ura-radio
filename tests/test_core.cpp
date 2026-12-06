@@ -7,6 +7,7 @@
 #include "../main/core/api.h"
 #include "../main/core/schedule.h"
 #include "../main/core/stream_utils.h"
+#include "../main/core/weather_utils.h"
 
 using namespace core;
 
@@ -148,6 +149,41 @@ int main() {
     Store again("/tmp/ura_test");
     again.load();
     assert(again.data.events.size() == 1 && again.data.settings.wifiPass == "skrivnost");
+  }
+  {  // vreme: opisi, datumi, razčlenitev odgovora Open-Meteo, nastavitve kraja
+    assert(weatherText(0) == "Jasno" && weatherText(3) == "Oblačno" && weatherText(63) == "Dež" && weatherText(95) == "Nevihta");
+    assert(weatherText(1234) == "Neznano");
+    assert(weekdayName("2026-12-06") == "nedelja" && weekdayName("2026-12-07") == "ponedeljek");
+    assert(weekdayName("") == "" && weekdayName("neveljavno") == "" && weekdayName("2026-13-01") == "");
+    std::string url = weatherUrl(46.0569, 14.5058);
+    assert(url.rfind("https://api.open-meteo.com/v1/forecast?latitude=46.0569&longitude=14.5058", 0) == 0);
+    assert(url.find("forecast_days=3") != std::string::npos && url.find("timezone=auto") != std::string::npos);
+    json w = json::parse(R"({"latitude":46.05,"longitude":14.5,"current":{"time":"2026-12-06T12:00","temperature_2m":4.6,"weather_code":3},
+      "daily":{"time":["2026-12-06","2026-12-07","2026-12-08"],"weather_code":[3,61,71],
+      "temperature_2m_max":[6.2,7.9,1.5],"temperature_2m_min":[-0.4,2.1,-3.8]}})");
+    Forecast f;
+    assert(parseForecast(w, f).empty() && f.valid && f.temp == 5 && f.code == 3 && f.days.size() == 3);
+    assert(f.days[0].tmax == 6 && f.days[0].tmin == 0 && f.days[1].code == 61 && f.days[2].tmax == 2 && f.days[2].tmin == -4);
+    assert(f.days[2].date == "2026-12-08");
+    json noDaily = {{"current", {{"temperature_2m", -12.4}, {"weather_code", 71}}}};
+    Forecast g;
+    assert(parseForecast(noDaily, g).empty() && g.temp == -12 && g.days.empty());
+    Forecast keep = f;
+    assert(!parseForecast(json::object(), keep).empty() && keep.temp == 5);  // ob napaki se stari podatki ne pokvarijo
+    assert(!parseForecast(json{{"current", {{"temperature_2m", "x"}}}}, keep).empty());
+    json shortDaily = w;
+    shortDaily["daily"]["weather_code"] = json::array({3});
+    Forecast h;
+    assert(parseForecast(shortDaily, h).empty() && h.days.size() == 1);
+    Settings s;
+    assert(settingsFromJson(json{{"weatherName", "Ljubljana"}, {"weatherLat", 46.05}, {"weatherLon", 14.5}}, s).empty());
+    assert(s.weatherName == "Ljubljana" && s.weatherLat == 46.05 && s.weatherLon == 14.5);
+    assert(settingsToJson(s, false)["weatherLat"] == 46.05);
+    Settings t = s;
+    assert(!settingsFromJson(json{{"weatherName", "Nekje"}, {"weatherLat", 0}, {"weatherLon", 0}}, t).empty() && t.weatherName == "Ljubljana");
+    assert(settingsFromJson(json{{"weatherName", ""}, {"weatherLat", 0}, {"weatherLon", 0}}, t).empty() && t.weatherName.empty());
+    assert(settingsFromJson(json{{"weatherLat", 123.0}}, s).empty() && s.weatherLat == 90);
+    assert(!settingsFromJson(json{{"weatherLat", "x"}}, s).empty());
   }
   puts("vsi testi uspesni");
 }

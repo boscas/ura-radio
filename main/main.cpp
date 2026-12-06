@@ -30,6 +30,7 @@
 #include "nvs_flash.h"
 #include "radio.h"
 #include "spotify.h"
+#include "weather.h"
 #include "ui/app_api.h"
 #include "web.h"
 
@@ -403,6 +404,9 @@ class Hooks : public core::ApiHooks {
             {"battery", s.battery},
             {"volume", s.volume},
             {"sleep", s.sleepSec},
+            {"weather",
+             {{"configured", s.weather.configured}, {"valid", s.weather.valid}, {"place", s.weather.place},
+              {"temp", s.weather.temp}, {"text", s.weather.text}, {"error", s.weather.error}}},
             {"nextAlarm", s.nextAlarm ? core::formatDateShort(core::localDay(s.nextAlarm)) + " " + core::formatHm(s.nextAlarm) : ""},
             {"player",
              {{"radioPlaying", s.player.radioPlaying}, {"stationId", s.player.stationId},
@@ -483,6 +487,7 @@ class Hooks : public core::ApiHooks {
       }
       setenv("TZ", s.timezone.c_str(), 1);
       tzset();
+      weather::configure(s.weatherName, s.weatherLat, s.weatherLon);
       applyVolume(s.volume, true);
       volumeDirtyMs = 0;
     });
@@ -515,6 +520,7 @@ Snapshot snapshot() {
   s.apPass = n.apPass;
   radio::State r = radio::state();
   spotify::State sp = spotify::state();
+  weather::State wx = weather::state();
   {
     std::lock_guard<std::recursive_mutex> l(store.mutex);
     s.alarms = store.data.alarms;
@@ -542,6 +548,19 @@ Snapshot snapshot() {
   s.player.spotifyPlaying = sp.playing;
   s.player.track = sp.track;
   s.player.artist = sp.artist;
+  s.weather.configured = wx.configured;
+  s.weather.place = wx.place;
+  s.weather.error = wx.error;
+  s.weather.valid = wx.configured && wx.forecast.valid && wx.ageMin >= 0 && wx.ageMin < 180;  // starejše od 3 ur ne kažemo
+  if (s.weather.valid) {
+    s.weather.temp = wx.forecast.temp;
+    s.weather.text = core::weatherText(wx.forecast.code);
+    for (size_t i = 0; i < wx.forecast.days.size() && i < 3; i++) {
+      const auto& d = wx.forecast.days[i];
+      std::string label = i == 0 ? "danes" : i == 1 ? "jutri" : core::weekdayName(d.date);
+      s.weather.days.push_back({label, core::weatherText(d.code), d.tmax, d.tmin});
+    }
+  }
   return s;
 }
 
@@ -609,6 +628,8 @@ extern "C" void app_main(void) {
   audio::init();
   audio::setVolume(volume);
   radio::init();
+  weather::init();
+  weather::configure(bootSettings.weatherName, bootSettings.weatherLat, bootSettings.weatherLon);
   net::start(bootSettings);
   display::init();
   web::start(store, hooks);

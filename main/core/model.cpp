@@ -62,6 +62,14 @@ int num(const json& j, const char* key, int def, int lo, int hi) {
   return v < lo ? lo : v > hi ? hi : static_cast<int>(v);
 }
 
+double real(const json& j, const char* key, double def, double lo, double hi) {
+  auto it = j.find(key);
+  if (it == j.end()) return def;
+  if (!it->is_number()) throw std::runtime_error(std::string("polje '") + key + "' mora biti število");
+  double v = it->get<double>();
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
 bool flag(const json& j, const char* key, bool def) {
   auto it = j.find(key);
   if (it == j.end()) return def;
@@ -127,7 +135,10 @@ json settingsToJson(const Settings& s, bool withSecrets) {
             {"quietTo", s.quietTo},
             {"allDayReminderTime", s.allDayReminderTime},
             {"spotifyEnabled", s.spotifyEnabled},
-            {"spotifyBitrate", s.spotifyBitrate}};
+            {"spotifyBitrate", s.spotifyBitrate},
+            {"weatherName", s.weatherName},
+            {"weatherLat", s.weatherLat},
+            {"weatherLon", s.weatherLon}};
   if (withSecrets) {
     j["wifiPass"] = s.wifiPass;
     j["adminPass"] = s.adminPass;
@@ -161,6 +172,11 @@ std::string settingsFromJson(const json& j, Settings& s) {
     n.spotifyEnabled = flag(j, "spotifyEnabled", n.spotifyEnabled);
     n.spotifyBitrate = num(j, "spotifyBitrate", n.spotifyBitrate, 96, 320);
     if (n.spotifyBitrate != 96 && n.spotifyBitrate != 160) n.spotifyBitrate = 320;
+    n.weatherName = str(j, "weatherName", n.weatherName, 48);
+    n.weatherLat = real(j, "weatherLat", n.weatherLat, -90, 90);
+    n.weatherLon = real(j, "weatherLon", n.weatherLon, -180, 180);
+    if (!n.weatherName.empty() && n.weatherLat == 0 && n.weatherLon == 0)
+      return "kraj za vreme ni določen: v nastavitvah klikni Poišči kraj";
     checkTime(n.nightFrom, "nočni način od", true);
     checkTime(n.nightTo, "nočni način do", true);
     checkTime(n.quietFrom, "tihe ure od", true);

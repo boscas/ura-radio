@@ -48,6 +48,7 @@ form{display:flex;flex-direction:column;gap:10px}
 
 <section id="home" data-title="Domov">
   <div class="card"><h2>Stanje</h2><div id="status" class="muted">nalagam ...</div></div>
+  <div class="card"><h2>Vreme</h2><div id="weather" class="muted">ni nastavljeno (Nastavitve → Vreme)</div></div>
   <div class="card"><h2>Radio</h2><div class="big" id="station">-</div><div id="rtitle"></div><div class="muted" id="rstatus"></div>
     <div class="row" style="margin-top:10px"><select id="stationSel"></select><button class="primary" id="play">Predvajaj</button><button data-cmd="radio.stop">Ustavi</button></div></div>
   <div class="card"><h2>Spotify Connect</h2><div class="big" id="track">-</div><div id="artist" class="muted"></div>
@@ -103,6 +104,9 @@ form{display:flex;flex-direction:column;gap:10px}
       <div class="row" style="margin-top:10px"><label>Obvestila na telefon: naslov teme ntfy (neobvezno)<input name="ntfyUrl" type="url" maxlength="200" placeholder="https://ntfy.sh/moja-skrivna-tema"></label></div>
       <div class="muted">Tihe ure utišajo opomnike, budilk pa ne.</div>
       <div class="row" style="margin-top:10px"><button type="button" data-cmd="notify.test">Preizkusi obvestilo</button></div></div>
+    <div class="card"><h2>Vreme</h2><div class="row"><label>Kraj (prazno = vreme izklopljeno)<input name="weatherName" maxlength="48" placeholder="npr. Ljubljana"></label><button type="button" id="findPlace">Poišči kraj</button></div>
+      <input type="hidden" name="weatherLat"><input type="hidden" name="weatherLon">
+      <div class="muted" id="placeInfo" style="margin-top:6px">Podatke prinaša Open-Meteo, osvežijo se vsakih 30 minut. Kraj se poišče v brskalniku, zato mora imeti telefon ali računalnik internet.</div></div>
     <div class="card"><h2>Spotify</h2><div class="row"><label class="check"><input type="checkbox" name="spotifyEnabled">Spotify Connect vklopljen</label><label>Kakovost<select name="spotifyBitrate"><option>96</option><option>160</option><option>320</option></select></label><button type="button" data-cmd="spotify.logout">Pozabi prijavljeni račun</button></div></div>
     <div class="card"><h2>Zaščita</h2><div class="row"><label>Geslo za ta vmesnik (uporabnik: admin)<input type="password" name="adminPass" maxlength="63" autocomplete="new-password"></label><label class="check"><input type="checkbox" name="clearAdmin">Odstrani geslo</label></div></div>
     <div class="row" style="margin-bottom:12px"><button class="primary">Shrani nastavitve</button></div>
@@ -140,6 +144,8 @@ async function poll() {
   try { s = await api('GET', '/api/status'); } catch { $('#clock').textContent = 'ni povezave z napravo'; return; }
   $('#clock').textContent = s.timeValid ? s.timeText : 'ura ni nastavljena';
   $('#status').textContent = [s.wifi ? 'Wi-Fi: ' + s.ip : (s.ap ? 'Način za nastavitev' : 'Brez povezave'), 'Naslednja budilka: ' + (s.nextAlarm || 'ni vklopljene'), s.battery >= 0 ? 'Baterija: ' + s.battery + ' %' : ''].filter(Boolean).join(' · ');
+  const w = s.weather;
+  $('#weather').textContent = !w.configured ? 'ni nastavljeno (Nastavitve → Vreme)' : w.valid ? w.place + ': ' + w.temp + ' °C, ' + w.text : 'ni podatkov' + (w.error ? ' (' + w.error + ')' : '');
   const p = s.player;
   $('#station').textContent = p.stationName || '-';
   $('#rtitle').textContent = p.radioTitle;
@@ -266,18 +272,32 @@ $('#stationForm').onsubmit = ev => { ev.preventDefault(); guard(async () => {
 $('#cancelStation').onclick = clearStation;
 
 // ---- nastavitve ----
-const TEXT = ['wifiSsid','deviceName','timezone','nightFrom','nightTo','quietFrom','quietTo','allDayReminderTime','ntfyUrl'];
+const TEXT = ['wifiSsid','deviceName','timezone','nightFrom','nightTo','quietFrom','quietTo','allDayReminderTime','ntfyUrl','weatherName'];
+let geoFor = null;
+async function lookupPlace() {
+  const f = $('#settingsForm').elements, q = f.weatherName.value.trim();
+  if (!q) { f.weatherLat.value = f.weatherLon.value = 0; geoFor = ''; $('#placeInfo').textContent = 'Vreme je izklopljeno.'; return; }
+  const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=sl&name=' + encodeURIComponent(q));
+  const j = await r.json();
+  if (!j.results || !j.results.length) throw new Error('Kraja ni mogoče najti');
+  const p = j.results[0];
+  f.weatherName.value = geoFor = p.name; f.weatherLat.value = p.latitude; f.weatherLon.value = p.longitude;
+  $('#placeInfo').textContent = [p.name, p.admin1, p.country].filter(Boolean).join(', ') + ' (' + p.latitude.toFixed(2) + ', ' + p.longitude.toFixed(2) + '). Klikni Shrani.';
+}
 const NUM = ['brightness','nightBrightness','notifyVolume','spotifyBitrate'];
 function fillSettings() {
   const s = data.settings, f = $('#settingsForm').elements;
   for (const k of [...TEXT, ...NUM]) f[k].value = s[k];
   f.spotifyEnabled.checked = s.spotifyEnabled;
+  f.weatherLat.value = s.weatherLat; f.weatherLon.value = s.weatherLon; geoFor = s.weatherName;
   f.wifiPass.value = f.adminPass.value = ''; f.clearAdmin.checked = false;
   $('#devname').textContent = s.deviceName;
 }
 $('#settingsForm').onsubmit = ev => { ev.preventDefault(); guard(async () => {
   const f = ev.target.elements, s = {spotifyEnabled: f.spotifyEnabled.checked};
+  if (f.weatherName.value.trim() !== geoFor) await lookupPlace();
   for (const k of TEXT) s[k] = f[k].value;
+  s.weatherLat = +f.weatherLat.value; s.weatherLon = +f.weatherLon.value;
   for (const k of NUM) s[k] = +f[k].value;
   if (f.wifiPass.value) s.wifiPass = f.wifiPass.value;
   else if (s.wifiSsid !== data.settings.wifiSsid) s.wifiPass = '';
@@ -285,6 +305,7 @@ $('#settingsForm').onsubmit = ev => { ev.preventDefault(); guard(async () => {
   if (f.clearAdmin.checked) s.adminPass = '';
   data.settings = await api('PUT', '/api/settings', s); fillSettings(); say('Shranjeno'); setTimeout(poll, 1500);
 }); };
+$('#findPlace').onclick = () => guard(lookupPlace);
 $('#scan').onclick = () => guard(async () => { say('Iščem omrežja ...'); const n = await api('GET', '/api/wifi/scan'); $('#nets').replaceChildren(...n.map(x => el('option', {value: x.ssid}))); say('Najdenih omrežij: ' + n.length + '. Klikni v polje z imenom.'); });
 $('#syncTime').onclick = () => command({cmd: 'time.set', epoch: Math.floor(Date.now()/1000)});
 $('#export').onclick = () => guard(async () => { const j = await api('GET', '/api/export'); const a = el('a', {href: URL.createObjectURL(new Blob([JSON.stringify(j, null, 2)], {type: 'application/json'})), download: 'ura-radio.json'}); a.click(); });

@@ -23,6 +23,17 @@ struct Alert {
   std::string title, text;
 };
 
+struct WeatherState {
+  struct Day {
+    std::string label, text;  // "danes", "Delno oblačno"
+    int tmax = 0, tmin = 0;
+  };
+  bool configured = false, valid = false;
+  std::string place, error, text;
+  int temp = 0;
+  std::vector<Day> days;
+};
+
 struct Snapshot {
   time_t now = 0;
   bool timeValid = false;
@@ -33,6 +44,7 @@ struct Snapshot {
   int battery = -1;  // %, -1 = ni baterije
   int sleepSec = 0;  // preostanek časovnika "zaspi", 0 = ni nastavljen
   PlayerState player;
+  WeatherState weather;
   Alert alert;
   std::vector<core::Alarm> alarms;
   std::vector<core::Event> events;

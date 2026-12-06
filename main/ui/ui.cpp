@@ -21,9 +21,12 @@ const char* MONTHS[] = {"januar", "februar", "marec", "april", "maj", "junij",
 const char* WEEKDAYS[] = {"ponedeljek", "torek", "sreda", "četrtek", "petek", "sobota", "nedelja"};
 
 lv_obj_t* tv;
-lv_obj_t* pages[5];
+lv_obj_t* pages[6];
 // ura
 lv_obj_t *lTime, *lWeekday, *lDate, *lNextAlarm, *lNextEvent, *lStatus, *lPlaying;
+// vreme
+lv_obj_t *lWxTemp, *lWxUnit, *lWxText, *lWxPlace, *lClockTemp;
+lv_obj_t *wxCard[3], *wxDay[3], *wxDesc[3], *wxHi[3], *wxLo[3];
 // koledar
 lv_obj_t *lMonth, *calGrid, *calCells[42], *calList;
 long calShownDay = -1;
@@ -146,6 +149,35 @@ void buildClock(lv_obj_t* p) {
   lStatus = label(p, &font_sl_16, MUTED);
   lv_obj_set_pos(lStatus, 352, 140);
   oneLine(lStatus, 280);
+  lClockTemp = label(p, &font_sl_28, ACCENT);
+  lv_obj_align(lClockTemp, LV_ALIGN_TOP_RIGHT, -14, 12);
+}
+
+void buildWeather(lv_obj_t* p) {
+  lWxTemp = label(p, &font_sl_96, FG, "--");
+  lv_obj_set_pos(lWxTemp, 14, 6);
+  lWxUnit = label(p, &font_sl_28, ACCENT, "°C");
+  lv_obj_set_pos(lWxUnit, 120, 18);
+  lWxText = label(p, &font_sl_20, FG);
+  lv_obj_set_pos(lWxText, 14, 114);
+  oneLine(lWxText, 220);
+  lWxPlace = label(p, &font_sl_16, MUTED);
+  lv_obj_set_pos(lWxPlace, 14, 142);
+  oneLine(lWxPlace, 220);
+  for (int i = 0; i < 3; i++) {
+    int x = 242 + i * 132;
+    wxCard[i] = box(p, x, 10, 126, 152, PANEL);
+    wxDay[i] = label(wxCard[i], &font_sl_16, ACCENT);
+    lv_obj_set_pos(wxDay[i], 10, 8);
+    oneLine(wxDay[i], 106);
+    wxDesc[i] = label(wxCard[i], &font_sl_16, FG);
+    lv_obj_set_pos(wxDesc[i], 10, 32);
+    oneLine(wxDesc[i], 106);
+    wxHi[i] = label(wxCard[i], &font_sl_28, FG);
+    lv_obj_set_pos(wxHi[i], 10, 66);
+    wxLo[i] = label(wxCard[i], &font_sl_20, MUTED);
+    lv_obj_set_pos(wxLo[i], 10, 108);
+  }
 }
 
 void buildCalendar(lv_obj_t* p) {
@@ -367,6 +399,32 @@ void setHidden(lv_obj_t* o, bool hidden) {
 
 }  // namespace
 
+void refreshWeather(const app::Snapshot& s) {
+  const auto& w = s.weather;
+  setText(lClockTemp, w.valid ? std::to_string(w.temp) + " °C" : "");
+  if (!w.valid) {
+    setText(lWxTemp, "--");
+    setText(lWxText, !w.configured ? "Vreme ni nastavljeno" : "Ni podatkov");
+    setText(lWxPlace, !w.configured ? "Kraj vpiši v brskalniku." : w.error.empty() ? w.place : w.error);
+    for (int i = 0; i < 3; i++) setHidden(wxCard[i], true);
+  } else {
+    setText(lWxTemp, std::to_string(w.temp));
+    lv_obj_update_layout(lWxTemp);
+    lv_obj_align_to(lWxUnit, lWxTemp, LV_ALIGN_OUT_RIGHT_TOP, 4, 12);
+    setText(lWxText, w.text);
+    setText(lWxPlace, w.place);
+    for (int i = 0; i < 3; i++) {
+      bool has = i < (int)w.days.size();
+      setHidden(wxCard[i], !has);
+      if (!has) continue;
+      setText(wxDay[i], w.days[i].label);
+      setText(wxDesc[i], w.days[i].text);
+      setText(wxHi[i], std::to_string(w.days[i].tmax) + " °C");
+      setText(wxLo[i], "min " + std::to_string(w.days[i].tmin) + " °C");
+    }
+  }
+}
+
 void refresh() {
   app::Snapshot s = app::snapshot();
   struct tm tm_;
@@ -417,6 +475,7 @@ void refresh() {
     setText(lPlaying, "");
 
   if (s.timeValid) refreshCalendar(s);
+  refreshWeather(s);
   refreshRadio(s);
   refreshSpotify(s);
   refreshAlarms(s);
@@ -443,7 +502,7 @@ void refresh() {
 }
 
 void showPage(int index) {
-  if (index >= 0 && index < 5) lv_tileview_set_tile_by_index(tv, index, 0, LV_ANIM_OFF);
+  if (index >= 0 && index < 6) lv_tileview_set_tile_by_index(tv, index, 0, LV_ANIM_OFF);
 }
 
 void create() {
@@ -453,15 +512,16 @@ void create() {
   lv_obj_set_size(tv, W, H);
   lv_obj_set_style_bg_color(tv, BG, 0);
   lv_obj_set_scrollbar_mode(tv, LV_SCROLLBAR_MODE_OFF);
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 6; i++) {
     pages[i] = lv_tileview_add_tile(tv, i, 0, LV_DIR_HOR);
     lv_obj_remove_flag(pages[i], LV_OBJ_FLAG_SCROLL_ELASTIC);
   }
   buildClock(pages[0]);
-  buildCalendar(pages[1]);
-  buildRadio(pages[2]);
-  buildSpotify(pages[3]);
-  aList = column(pages[4], 12, 8, 616, 158);
+  buildWeather(pages[1]);
+  buildCalendar(pages[2]);
+  buildRadio(pages[3]);
+  buildSpotify(pages[4]);
+  aList = column(pages[5], 12, 8, 616, 158);
   buildOverlays(scr);
   lv_timer_create([](lv_timer_t*) { refresh(); }, 500, nullptr);
   refresh();

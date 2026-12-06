@@ -70,6 +70,11 @@ int main() {
   snap.stations = core::defaultStations();
   snap.nextAlarm = core::localEpoch(core::daysFromCivil(2026, 12, 4), 17, 30);
   snap.sleepSec = 1485;
+  snap.weather.configured = snap.weather.valid = true;
+  snap.weather.place = "Ljubljana";
+  snap.weather.temp = -3;
+  snap.weather.text = "Delno oblačno";
+  snap.weather.days = {{"danes", "Delno oblačno", 2, -4}, {"jutri", "Rahel sneg", 0, -6}, {"torek", "Pretežno jasno", 5, -2}};
   snap.player.radioPlaying = true;
   snap.player.stationId = 1;
   snap.player.stationName = "SomaFM Groove Salad";
@@ -79,17 +84,17 @@ int main() {
   snap.player.track = "Naslov skladbe";
   snap.player.artist = "Izvajalec";
   ui::create();
-  const char* names[] = {"p0.ppm", "p1.ppm", "p2.ppm", "p3.ppm", "p4.ppm"};
-  for (int i = 0; i < 5; i++) {
+  const char* names[] = {"p0.ppm", "p1.ppm", "p2.ppm", "p3.ppm", "p4.ppm", "p5.ppm"};
+  for (int i = 0; i < 6; i++) {
     ui::showPage(i);
     shot(names[i]);
   }
   ui::showPage(0);
   snap.alert = {true, true, 1, "Služba", "06:45"};
-  shot("p5.ppm");
+  shot("p6.ppm");
   snap.alert.active = false;
   snap.apSsid = "UraRadio-3F2A";
   snap.apPass = "uraradio123";
-  shot("p6.ppm");
+  shot("p7.ppm");
   puts("ok");
 }
